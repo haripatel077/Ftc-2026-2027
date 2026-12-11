@@ -27,7 +27,6 @@ import static com.qualcomm.robotcore.hardware.DcMotor.ZeroPowerBehavior.BRAKE;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.CRServo;
-import com.qualcomm.robotcore.hardware.CRServoImplEx;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
@@ -50,7 +49,7 @@ import com.qualcomm.robotcore.util.Range;
  * we will also need to adjust the "PIDF" coefficients with some that are a better fit for our application.
  */
 
-@TeleOp(name = "MainCode", group = "StarterBot")
+@TeleOp(name = "Main Code", group = "StarterBot")
 //@Disabled
 public class sampleCode extends OpMode {
 
@@ -63,7 +62,7 @@ public class sampleCode extends OpMode {
     private DcMotor intake = null;
     private CRServo leftIntakeServo = null;
     private CRServo rightIntakeServo = null;
-    private CRServoImplEx windmillServo = null;
+    private DcMotorEx windmill = null;   // windmill motor - runs at a set RPM using its encoder
 
 
     /*
@@ -73,11 +72,38 @@ public class sampleCode extends OpMode {
      * by dividing the value by 28, to get to revolutions per second, before multiplying by 60
      * to get revolutions per minute.
      * We pass the target velocity variable to our motor to set the goal. We use the min velocity
-     * in the launch() function to only run the windmill servo when the motor is spinning fast
+     * in the launch() function to only run the windmill motor when the launcher is spinning fast
      * enough to make a successful throw.
      */
-    public final int LAUNCHER_TARGET_VELOCITY = 1500; //2678 RPM
-    public final int LAUNCHER_MIN_VELOCITY = 1475;    //2571 RPM - windmill only feeds at or above this
+    public final int LAUNCHER_TARGET_VELOCITY = 1200; //2678 RPM
+    public final int LAUNCHER_MIN_VELOCITY = 1150;    //2571 RPM - windmill only feeds at or above this
+
+    /*
+     * WINDMILL SPEED (RPM)
+     * The windmill now holds a set speed using its encoder, like the launcher does.
+     * Its encoder cable MUST be plugged into the encoder port right next to its motor port
+     * (Control Hub port 3).
+     *
+     * WINDMILL_TICKS_PER_REV must match your motor. Look at the label on the motor:
+     *   goBILDA 6000 RPM (1:1)      ->   28.0
+     *   goBILDA 1150 RPM (5.2:1)    ->  145.1
+     *   goBILDA 435 RPM  (13.7:1)   ->  384.5
+     *   goBILDA 312 RPM  (19.2:1)   ->  537.7
+     *   goBILDA 223 RPM  (26.9:1)   ->  751.8
+     *   goBILDA 117 RPM  (50.9:1)   -> 1425.1
+     * Don't ask for more RPM than the motor's max (the number on the label).
+     */
+    public final double WINDMILL_TICKS_PER_REV = 384.5;  // goBILDA 435 RPM motor (13.7:1)
+    public final double WINDMILL_FEED_RPM = 150;          // A button - raise for faster feeding
+    public final double WINDMILL_REVERSE_RPM = -150;      // B button - clears a stuck ball
+
+    // Intake speed while the shoot button (R2) is held. Same direction as L2.
+    // Lower it (for example 0.6) if balls get pushed in too fast.
+    public final double INTAKE_WHILE_SHOOTING_POWER = 1.0;
+
+    // Flower intake (right intake wheel) speed when TRIANGLE (Y) on gamepad 2 is held.
+    // Use -1.0 if it spins the wrong way.
+    public final double FLOWER_INTAKE_POWER = 1.0;
 
     // How long the launcher must stay at full speed before the windmill is allowed to spin
     public final double LAUNCHER_SPINUP_DELAY = 0.2;   // seconds
@@ -121,9 +147,9 @@ public class sampleCode extends OpMode {
         rightFrontDrive = hardwareMap.get(DcMotor.class, "right_front_drive");
         leftBackDrive = hardwareMap.get(DcMotor.class, "left_front_drive");
         rightBackDrive = hardwareMap.get(DcMotor.class, "right_back_drive");
-        intake = hardwareMap.get(DcMotor.class, "intake");
+        intake = hardwareMap.get(DcMotor.class, "intake");       // must match the motor name in the Driver Hub config
         launcher = hardwareMap.get(DcMotorEx.class, "launcher");
-        windmillServo = hardwareMap.get(CRServoImplEx.class, "windmillServo");
+        windmill = hardwareMap.get(DcMotorEx.class, "windmill");   // must match the motor name in the Driver Hub config
         leftIntakeServo = hardwareMap.get(CRServo.class, "left_intake_servo");
         rightIntakeServo = hardwareMap.get(CRServo.class, "right_intake_servo");
 
@@ -149,6 +175,7 @@ public class sampleCode extends OpMode {
         leftBackDrive.setZeroPowerBehavior(BRAKE);
         rightBackDrive.setZeroPowerBehavior(BRAKE);
         intake.setZeroPowerBehavior(BRAKE);
+        windmill.setZeroPowerBehavior(BRAKE);   // stop right away so no extra ball slips through
 
         /*
          * Here we set our launcher to the RUN_USING_ENCODER runmode.
@@ -167,15 +194,19 @@ public class sampleCode extends OpMode {
          */
         leftIntakeServo.setPower(0);
         rightIntakeServo.setPower(0);
-        windmillServo.setPower(0);
 
         /*
          * Much like our drivetrain motors, we set the right intake servo to reverse so that both
          * servos work to pull elements into the intake.
          */
         leftIntakeServo.setDirection(DcMotorSimple.Direction.REVERSE);
-        windmillServo.setDirection(DcMotorSimple.Direction.FORWARD);
-        windmillServo.setPwmDisable();
+        windmill.setDirection(DcMotor.Direction.FORWARD);   // change to REVERSE if A spins it the wrong way
+        windmill.setMode(DcMotor.RunMode.RUN_USING_ENCODER);   // speed control using the encoder
+        windmill.setPower(0);
+
+        intake.setDirection(DcMotor.Direction.FORWARD);      // change to REVERSE if L2 spins it the wrong way
+        intake.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        intake.setPower(0);
 
         /*
          * Tell the driver that initialization is complete.
@@ -246,6 +277,13 @@ public class sampleCode extends OpMode {
 
         launch();
 
+        // While the shoot button (R2) is held, also run the intake inward,
+        // the same direction as L2. Holding L1 (reverse) still wins, so you can clear a jam.
+        boolean shooting = gamepad2.right_trigger > 0.1;
+        if (shooting && !gamepad2.left_bumper) {
+            intakePower = INTAKE_WHILE_SHOOTING_POWER;
+        }
+
         // Keep intake power between -1 and 1 (launch() can push it to 1.5)
         intakePower = Range.clip(intakePower, -1, 1);
 
@@ -259,7 +297,14 @@ public class sampleCode extends OpMode {
 
         intake.setPower(intakePower);
         leftIntakeServo.setPower(intakePower);
-        rightIntakeServo.setPower(intakePower);
+
+        // Flower intake (right intake wheel) has its own button now:
+        // hold TRIANGLE (Y) on gamepad 2 to spin it.
+        if (gamepad2.y) {
+            rightIntakeServo.setPower(FLOWER_INTAKE_POWER);
+        } else {
+            rightIntakeServo.setPower(0);
+        }
 
         /*
          * Show motor powers on the Driver Station via telemetry.
@@ -270,8 +315,9 @@ public class sampleCode extends OpMode {
         telemetry.addData("Launcher target", LAUNCHER_TARGET_VELOCITY);
         telemetry.addData("Launcher velocity", "%.0f", launcher.getVelocity());
         telemetry.addData("Launcher READY", launcherReady);
-        telemetry.addData("Windmill power", windmillServo.getPower());
+        telemetry.addData("Windmill RPM", "%.0f", windmill.getVelocity() * 60.0 / WINDMILL_TICKS_PER_REV);
         telemetry.addData("Intake power", intakePower);
+        telemetry.addData("Flower intake (Triangle)", gamepad2.y ? "ON" : "off");
     }
 
     /*
@@ -280,7 +326,8 @@ public class sampleCode extends OpMode {
     @Override
     public void stop() {
         launcher.setPower(0);
-        windmillServo.setPower(0);
+        windmill.setPower(0);
+        intake.setPower(0);
     }
 
     void mecanumDrive(double forward, double strafe, double rotate) {
@@ -343,19 +390,21 @@ public class sampleCode extends OpMode {
         launcherReady = atSpeed && atSpeedTimer.seconds() >= LAUNCHER_SPINUP_DELAY;
 
         /*
-         * Windmill servo has its own buttons now:
-         * Hold A to feed balls into the launcher - ONLY runs while the launcher is ready.
-         * Hold B to spin it backward (helps clear a stuck ball) - always allowed.
+         * Windmill motor has its own buttons:
+         * Hold A to feed balls into the launcher at WINDMILL_FEED_RPM - ONLY while the launcher is ready.
+         * Hold B to spin it backward at WINDMILL_REVERSE_RPM (helps clear a stuck ball) - always allowed.
          */
         if (gamepad2.a && launcherReady) {
-            windmillServo.setPwmEnable();
-            windmillServo.setPower(0.5);   // slow feed in (raise toward 1 for faster)
+            windmill.setVelocity(rpmToTicksPerSecond(WINDMILL_FEED_RPM));
         } else if (gamepad2.b) {
-            windmillServo.setPwmEnable();
-            windmillServo.setPower(-1);
+            windmill.setVelocity(rpmToTicksPerSecond(WINDMILL_REVERSE_RPM));
         } else {
-            windmillServo.setPower(0);
-            windmillServo.setPwmDisable();
+            windmill.setPower(0);
         }
+    }
+
+    // Converts RPM into encoder ticks per second, which is what setVelocity() wants
+    double rpmToTicksPerSecond(double rpm) {
+        return rpm * WINDMILL_TICKS_PER_REV / 60.0;
     }
 }
