@@ -51,10 +51,26 @@ public class sampleCode extends OpMode {
     public final int LAUNCHER_TARGET_VELOCITY = 1200;
     public final int LAUNCHER_MIN_VELOCITY = 1150;
 
+<<<<<<< HEAD
+    /*
+     * These two variables are used to control the velocity of the launcher motor.
+     * They are both in encoder ticks per second. The motors we use in the FIRST Tech Challenge
+     * have encoders with a resolution of 28 ticks per revolution. We can convert this to RPM
+     * by dividing the value by 28, to get to revolutions per second, before
+     *  multiplying by 60
+     * to get revolutions per minute.
+     * We pass the target velocity variable to our motor to set the goal. We use the min velocity
+     * in the launch() function to only run the windmill motor when the launcher is spinning fast
+     * enough to make a successful throw.
+     */
+    public final int LAUNCHER_TARGET_VELOCITY = 1400; //2678 RPM
+    public final int LAUNCHER_MIN_VELOCITY = 1350;    //2571 RPM - windmill only feeds at or above this
+=======
     // Windmill
     public final double WINDMILL_TICKS_PER_REV = 384.5;  // goBILDA 435 RPM motor
     public final double WINDMILL_FEED_RPM = 400;
     public final double WINDMILL_REVERSE_RPM = -400;
+>>>>>>> 21d0d0db3d97b44adff8d0bb2ea3bbba5c9ba71c
 
     public final double INTAKE_WHILE_SHOOTING_POWER = 1.0;
 
