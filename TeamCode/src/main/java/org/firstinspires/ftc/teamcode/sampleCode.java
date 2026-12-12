@@ -101,7 +101,7 @@ public class sampleCode extends OpMode {
     // Lower it (for example 0.6) if balls get pushed in too fast.
     public final double INTAKE_WHILE_SHOOTING_POWER = 1.0;
 
-    // How long the launcher must stay at full speed before the windmill is allowed to spin
+    // How long the launcher must stay at full speed (only on the FIRST spin-up) before the windmill can feed
     public final double LAUNCHER_SPINUP_DELAY = 0.2;   // seconds
 
     // Counts how long the launcher has been at full speed
@@ -362,26 +362,30 @@ public class sampleCode extends OpMode {
         }
 
         /*
-         * CLOSED LOOP: read the launcher's real speed from the encoder. The windmill is
-         * only allowed to spin after the launcher has stayed at full speed for
-         * LAUNCHER_SPINUP_DELAY (0.2 s). If a shot slows the wheel below the minimum,
-         * the timer restarts, so the windmill pauses until the wheel is back at full
-         * speed for another 0.2 s.
+         * CLOSED LOOP (checked ONCE per spin-up, no delay between shots):
+         * When you first hold R2, the launcher must reach LAUNCHER_MIN_VELOCITY and stay there
+         * for LAUNCHER_SPINUP_DELAY (0.2 s). After that, launcherReady STAYS true for as long as
+         * R2 is held, so the windmill feeds nonstop - a shot slowing the wheel does NOT pause it.
+         * Letting go of R2 resets everything, so the next spin-up is checked again.
          */
         double launcherVelocity = launcher.getVelocity();
-        boolean atSpeed = launcherOn && launcherVelocity >= LAUNCHER_MIN_VELOCITY;
 
-        if (!atSpeed) {
-            atSpeedTimer.reset();   // not at speed yet: keep the 0.2 s countdown at zero
+        if (!launcherOn) {
+            launcherReady = false;          // R2 released: next spin-up must be checked again
+            atSpeedTimer.reset();
+        } else if (!launcherReady) {
+            boolean atSpeed = launcherVelocity >= LAUNCHER_MIN_VELOCITY;
+            if (!atSpeed) {
+                atSpeedTimer.reset();       // not at speed yet: keep the 0.2 s countdown at zero
+            } else if (atSpeedTimer.seconds() >= LAUNCHER_SPINUP_DELAY) {
+                launcherReady = true;       // reached speed once - stay ready until R2 is released
+            }
         }
-
-        launcherReady = atSpeed && atSpeedTimer.seconds() >= LAUNCHER_SPINUP_DELAY;
 
         /*
          * Windmill motor has its own buttons (gamepad 2):
-         * Hold A (Cross) to spin it forward at WINDMILL_FEED_RPM - ONLY while the launcher is ready
-         *   (launcher at speed for LAUNCHER_SPINUP_DELAY). If a shot slows the launcher, the
-         *   windmill pauses until it's back up to speed.
+         * Hold A (Cross) to spin it forward at WINDMILL_FEED_RPM - once the launcher has reached
+         *   speed, it feeds nonstop (no pause between shots) while R2 is held.
          * Hold B (Circle) to spin it backward at WINDMILL_REVERSE_RPM (helps clear a stuck ball) - always allowed.
          */
         if (gamepad2.a && launcherReady) {

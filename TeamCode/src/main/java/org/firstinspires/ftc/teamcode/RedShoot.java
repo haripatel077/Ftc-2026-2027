@@ -4,7 +4,7 @@ import static com.qualcomm.robotcore.hardware.DcMotor.ZeroPowerBehavior.BRAKE;
 
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
-import com.qualcomm.robotcore.hardware.CRServoImplEx;
+import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
@@ -23,12 +23,22 @@ public class RedShoot extends LinearOpMode {
 
     // Shooter settings (same as Main Code)
     public final int LAUNCHER_TARGET_VELOCITY = 1200;
-    public final int LAUNCHER_MIN_VELOCITY = 1165;     // windmill only feeds at or above this
+    public final int LAUNCHER_MIN_VELOCITY = 1150;     // windmill only feeds at or above this
     public final double LAUNCHER_SPINUP_DELAY = 0.2;   // seconds at speed before feeding
-    public final double WINDMILL_FEED_POWER = 0.5;
+
+    // Windmill and intake settings (same as Main Code)
+    public final double WINDMILL_TICKS_PER_REV = 384.5;  // goBILDA 435 RPM motor
+    public final double WINDMILL_FEED_RPM = 400;
+    public final double INTAKE_WHILE_SHOOTING_POWER = 1.0;
+
+    // Flower intake while shooting: 0 = off, 1.0 = up, -1.0 = down
+    public final double FLOWER_POWER_WHILE_SHOOTING = 0;
 
     DcMotorEx launcher;
-    CRServoImplEx windmillServo;
+    DcMotorEx windmill;
+    DcMotor intake;
+    CRServo leftIntakeServo;
+    CRServo rightIntakeServo;
 
     @Override
     public void runOpMode() {
@@ -49,33 +59,44 @@ public class RedShoot extends LinearOpMode {
         leftBackDrive.setZeroPowerBehavior(BRAKE);
         rightBackDrive.setZeroPowerBehavior(BRAKE);
 
-        // Shooter setup (same as Main Code)
+        // Launcher
         launcher = hardwareMap.get(DcMotorEx.class, "launcher");
-        windmillServo = hardwareMap.get(CRServoImplEx.class, "windmillServo");
-
         launcher.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         launcher.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, new PIDFCoefficients(40, 0, 0, 12.5));
 
-        windmillServo.setPower(0);
-        windmillServo.setDirection(DcMotorSimple.Direction.FORWARD);
-        windmillServo.setPwmDisable();
+        // Windmill (a motor, not a servo)
+        windmill = hardwareMap.get(DcMotorEx.class, "windmill");
+        windmill.setDirection(DcMotor.Direction.FORWARD);
+        windmill.setZeroPowerBehavior(BRAKE);
+        windmill.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        windmill.setPower(0);
+
+        // Intake
+        intake = hardwareMap.get(DcMotor.class, "intake");
+        intake.setDirection(DcMotor.Direction.REVERSE);
+        intake.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        intake.setZeroPowerBehavior(BRAKE);
+        intake.setPower(0);
+
+        leftIntakeServo = hardwareMap.get(CRServo.class, "left_intake_servo");
+        rightIntakeServo = hardwareMap.get(CRServo.class, "right_intake_servo");
+        leftIntakeServo.setDirection(DcMotorSimple.Direction.REVERSE);
+        leftIntakeServo.setPower(0);
+        rightIntakeServo.setPower(0);
 
         telemetry.addData("Status", "Ready");
         telemetry.update();
 
         waitForStart();
 
-
-
-
-                shoot(9.5);
-                backward(0.75);
-                turnRight(0.6);
-                forward(1.15);
-                turnRight(0.6);
-                forward(1.5);
-
-
+        shoot(9.49);
+        backward(0.75);
+        turnRight(0.75);
+        forward(1);
+        turnRight(0.68);   // last turn: was 0.75
+        forward(1.65);      // was 1.5
+        turnLeft(0.4);
+        forward(0.55);        // was 1.5
     }
 
     void shoot(double seconds) {
@@ -85,6 +106,11 @@ public class RedShoot extends LinearOpMode {
         ElapsedTime atSpeedTimer = new ElapsedTime();
 
         launcher.setVelocity(LAUNCHER_TARGET_VELOCITY);
+
+        // Intake runs the whole time we shoot, like holding R2 in TeleOp
+        intake.setPower(INTAKE_WHILE_SHOOTING_POWER);
+        leftIntakeServo.setPower(INTAKE_WHILE_SHOOTING_POWER);
+        rightIntakeServo.setPower(FLOWER_POWER_WHILE_SHOOTING);
 
         while (opModeIsActive() && shootTimer.seconds() < seconds) {
             double launcherVelocity = launcher.getVelocity();
@@ -97,20 +123,21 @@ public class RedShoot extends LinearOpMode {
             boolean launcherReady = atSpeed && atSpeedTimer.seconds() >= LAUNCHER_SPINUP_DELAY;
 
             if (launcherReady) {
-                windmillServo.setPwmEnable();
-                windmillServo.setPower(WINDMILL_FEED_POWER);
+                windmill.setVelocity(WINDMILL_FEED_RPM * WINDMILL_TICKS_PER_REV / 60.0);
             } else {
-                windmillServo.setPower(0);
+                windmill.setPower(0);
             }
+
             telemetry.addData("Launcher velocity", "%.0f", launcherVelocity);
             telemetry.addData("Launcher READY", launcherReady);
             telemetry.update();
         }
 
-
-        windmillServo.setPower(0);
-        windmillServo.setPwmDisable();
         launcher.setPower(0);
+        windmill.setPower(0);
+        intake.setPower(0);
+        leftIntakeServo.setPower(0);
+        rightIntakeServo.setPower(0);
     }
 
     // ===== MOVES =====
