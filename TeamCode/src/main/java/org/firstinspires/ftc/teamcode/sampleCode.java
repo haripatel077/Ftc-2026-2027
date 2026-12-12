@@ -69,15 +69,14 @@ public class sampleCode extends OpMode {
      * These two variables are used to control the velocity of the launcher motor.
      * They are both in encoder ticks per second. The motors we use in the FIRST Tech Challenge
      * have encoders with a resolution of 28 ticks per revolution. We can convert this to RPM
-     * by dividing the value by 28, to get to revolutions per second, before
-     *  multiplying by 60
+     * by dividing the value by 28, to get to revolutions per second, before multiplying by 60
      * to get revolutions per minute.
      * We pass the target velocity variable to our motor to set the goal. We use the min velocity
      * in the launch() function to only run the windmill motor when the launcher is spinning fast
      * enough to make a successful throw.
      */
-    public final int LAUNCHER_TARGET_VELOCITY = 1400; //2678 RPM
-    public final int LAUNCHER_MIN_VELOCITY = 1350;    //2571 RPM - windmill only feeds at or above this
+    public final int LAUNCHER_TARGET_VELOCITY = 1200; //2678 RPM
+    public final int LAUNCHER_MIN_VELOCITY = 1150;    //2571 RPM - windmill only feeds at or above this
 
     /*
      * WINDMILL SPEED (RPM)
@@ -101,10 +100,6 @@ public class sampleCode extends OpMode {
     // Intake speed while the shoot button (R2) is held. Same direction as L2.
     // Lower it (for example 0.6) if balls get pushed in too fast.
     public final double INTAKE_WHILE_SHOOTING_POWER = 1.0;
-
-    // Flower intake (right intake wheel) speed. Triangle (Y) = up, Square (X) = down (gamepad 2).
-    // Use -1.0 if up and down are swapped.
-    public final double FLOWER_INTAKE_POWER = 1.0;
 
     // How long the launcher must stay at full speed before the windmill is allowed to spin
     public final double LAUNCHER_SPINUP_DELAY = 0.2;   // seconds
@@ -298,16 +293,7 @@ public class sampleCode extends OpMode {
 
         intake.setPower(intakePower);
         leftIntakeServo.setPower(intakePower);
-
-        // Flower intake (right intake wheel), gamepad 2:
-        // hold TRIANGLE (Y) to spin it up, hold SQUARE (X) to spin it down.
-        if (gamepad2.y) {
-            rightIntakeServo.setPower(FLOWER_INTAKE_POWER);
-        } else if (gamepad2.x) {
-            rightIntakeServo.setPower(-FLOWER_INTAKE_POWER);
-        } else {
-            rightIntakeServo.setPower(0);
-        }
+        rightIntakeServo.setPower(intakePower);   // right wheel works the same as the left
 
         /*
          * Show motor powers on the Driver Station via telemetry.
@@ -320,7 +306,6 @@ public class sampleCode extends OpMode {
         telemetry.addData("Launcher READY", launcherReady);
         telemetry.addData("Windmill RPM", "%.0f", windmill.getVelocity() * 60.0 / WINDMILL_TICKS_PER_REV);
         telemetry.addData("Intake power", intakePower);
-        telemetry.addData("Flower intake", gamepad2.y ? "UP (Triangle)" : (gamepad2.x ? "DOWN (Square)" : "off"));
     }
 
     /*
@@ -394,10 +379,12 @@ public class sampleCode extends OpMode {
 
         /*
          * Windmill motor has its own buttons (gamepad 2):
-         * Hold A (Cross) to spin it forward at WINDMILL_FEED_RPM - no waiting for the launcher.
-         * Hold B (Circle) to spin it backward at WINDMILL_REVERSE_RPM (helps clear a stuck ball).
+         * Hold A (Cross) to spin it forward at WINDMILL_FEED_RPM - ONLY while the launcher is ready
+         *   (launcher at speed for LAUNCHER_SPINUP_DELAY). If a shot slows the launcher, the
+         *   windmill pauses until it's back up to speed.
+         * Hold B (Circle) to spin it backward at WINDMILL_REVERSE_RPM (helps clear a stuck ball) - always allowed.
          */
-        if (gamepad2.a) {
+        if (gamepad2.a && launcherReady) {
             windmill.setVelocity(rpmToTicksPerSecond(WINDMILL_FEED_RPM));
         } else if (gamepad2.b) {
             windmill.setVelocity(rpmToTicksPerSecond(WINDMILL_REVERSE_RPM));
