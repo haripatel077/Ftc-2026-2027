@@ -22,8 +22,8 @@ public class blueShoot extends LinearOpMode {
     DcMotor rightBackDrive;
 
     // Shooter settings (same as Main Code)
-    public final int LAUNCHER_TARGET_VELOCITY = 1400;
-    public final int LAUNCHER_MIN_VELOCITY = 1350;     // windmill only feeds at or above this
+    public final int LAUNCHER_TARGET_VELOCITY = 1450;
+    public final int LAUNCHER_MIN_VELOCITY = 1400;     // windmill only feeds at or above this
     public final double LAUNCHER_SPINUP_DELAY = 0.2;   // seconds at speed before feeding
 
     // Windmill and intake settings (same as Main Code)
